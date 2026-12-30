@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deri atölyesi maliyet hesabı</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#14201c">
+<meta name="claude:search" content="EDC deri ürünler için maliyet ve toptan fiyat hesaplayıcı. Deri miktarı, klips ve diğer giderler girilir; indirimli toptan fiyat, üretici kârı ve müşteri kârı görülür. Ürünler kaydedilebilir.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#eef0ec;--card:#fff;--ink:#1d2a26;--mute:#5b6a64;--line:#c9d0ca;--tan:#8a4b22;--on:#fff}
+*{box-sizing:inherit}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14201c;--card:#1d2b26;--ink:#e8eee9;--mute:#9fb0a8;--line:#37483f;--tan:#dc9a66;--on:#14201c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14201c;--card:#1d2b26;--ink:#e8eee9;--mute:#9fb0a8;--line:#37483f;--tan:#dc9a66;--on:#14201c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{font:700 1.5rem Georgia,serif;margin:.3rem 0 1rem}
+h2{font-size:1.05rem;margin:0 0 .6rem}
+section{background:var(--card);border-radius:10px;padding:1rem;margin-bottom:.8rem}
+label{display:grid;grid-template-columns:1fr 8.5rem;align-items:center;gap:.6rem;margin:.45rem 0}
+input{width:100%;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+input#ad{text-align:left}
+.tag{border:2px dashed var(--tan)}
+dl{display:grid;grid-template-columns:1fr auto;gap:.35rem 1rem;margin:0}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:1.35rem;font-weight:700;color:var(--tan)}
+button{font:inherit;padding:.55rem .9rem;border-radius:6px;border:0;background:var(--tan);color:var(--on);cursor:pointer}
+li{display:flex;gap:.5rem;align-items:center;margin:.4rem 0}
+li span{flex:1}
+ul{list-style:none;padding:0;margin:0}
+p{color:var(--mute);font-size:.9rem;margin:.5rem 0 0}
+.ek{display:grid;grid-template-columns:1fr 3.5rem 5.5rem auto;gap:.4rem;margin:.5rem 0}
+.ek input:first-child{text-align:left}
+</style>
+</head>
+<body>
+<main>
+<h1>Atölye maliyet hesabı</h1>
+
+<section>
+<h2>Maliyet (1 adet)</h2>
+<label>Ürün adı<input id="ad" placeholder="Bıçak kılıfı"></label>
+<label>Kullanılan deri (dm²)<input id="deri" inputmode="decimal"></label>
+<label>Deri fiyatı (TL / dm²)<input id="dfiyat" inputmode="decimal"></label>
+<label>Fire payı (%)<input id="fire" inputmode="decimal"></label>
+<label>Klips adedi<input id="kadet" inputmode="decimal"></label>
+<label>Klips birim fiyatı (TL)<input id="kfiyat" inputmode="decimal"></label>
+<label>İşçilik (TL)<input id="iscilik" inputmode="decimal"></label>
+<label>Diğer: ip, boya, paket (TL)<input id="diger" inputmode="decimal"></label>
+</section>
+
+<section>
+<h2>Set malzemeleri</h2>
+<p>Prybar gibi parçaları ekleyin: ad, adet, birim alış fiyatı (TL). Set satıyorsanız aşağıya setin satış fiyatlarını yazın.</p>
+<div id="set"></div>
+<button id="ekle">Malzeme ekle</button>
+</section>
+
+<section>
+<h2>Satış</h2>
+<label>Perakende fiyatı (TL)<input id="satis" inputmode="decimal"></label>
+<label>Toptan fiyatı (TL)<input id="toptan" inputmode="decimal"></label>
+<label>Toptan adet<input id="adet" inputmode="decimal"></label>
+<p>İndirim ve kâr yüzdeleri kendiliğinden hesaplanır. Müşteri kârı, alış fiyatı üzerinden ve ürünü perakende fiyatından sattığı varsayılarak bulunur.</p>
+</section>
+
+<section class="tag" aria-live="polite"><dl id="sonuc"></dl></section>
+
+<section>
+<button id="kaydet">Ürünü kaydet</button>
+<ul id="liste"></ul>
+<p id="durum">Kayıtlar yalnızca bu cihazdaki tarayıcıda tutulur.</p>
+</section>
+<section>
+<h2>Yedek</h2>
+<p>Taşımak için: "Yedek oluştur"a basın, kutudaki metnin tamamını kopyalayın. Diğer uygulamada aynı kutuya yapıştırıp "Yedeği yükle"ye basın.</p>
+<textarea id="yedek" rows="4" style="width:100%;margin:.5rem 0" aria-label="Yedek metni"></textarea>
+<button id="al">Yedek oluştur</button> <button id="yukle">Yedeği yükle</button>
+<p id="ydurum"></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const alanlar=['ad','deri','dfiyat','fire','kadet','kfiyat','iscilik','diger','satis','toptan','adet'];
+const n=id=>parseFloat($(id).value.replace(',','.'))||0;
+const tl=v=>v.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
+const yz=v=>'%'+v.toLocaleString('tr-TR',{maximumFractionDigits:1});
+const yaz=v=>String(Math.round(v*100)/100).replace('.',',');
+function hesap(){
+  const deri=n('deri')*n('dfiyat')*(1+n('fire')/100), klips=n('kadet')*n('kfiyat');
+  const ek=setOku().reduce((top,x)=>top+sayi(x.adet||'1')*sayi(x.fiyat),0);
+  const m=deri+klips+n('iscilik')+n('diger')+ek;
+  const s=n('satis'), t=n('toptan'), a=n('adet')||1;
+  const satir=(k,v,c='')=>`<dt class="${c}">${k}</dt><dd class="${c}">${v}</dd>`;
+  let h=satir('Deri (fire dahil)',tl(deri))+satir('Klips',tl(klips))+(ek?satir('Set malzemeleri',tl(ek)):'')+satir('Toplam maliyet',tl(m),'big');
+  const oran=(k,taban)=>taban>0?yz(k/taban*100):'–';
+  if(s>0){
+    h+=satir('Perakende kârınız',tl(s-m))+satir('Perakende kâr oranınız',oran(s-m,m));
+  }
+  if(s>0&&t>0){
+    h+=satir('Toptan kârınız (adet)',tl(t-m))
+     +satir('Toptan kâr oranınız',oran(t-m,m),'big')
+     +satir('Toptan indirim oranı',oran(s-t,s),'big')
+     +satir('Müşterinin kârı (adet)',tl(s-t))
+     +satir('Müşterinin kâr oranı',oran(s-t,t),'big')
+     +satir(`Sipariş tutarı (${yaz(a)} adet)`,tl(t*a))
+     +satir('Sizin toplam kârınız',tl((t-m)*a),'big')
+     +satir('Müşterinin toplam kârı',tl((s-t)*a));
+    if(t<m)h+=satir('Dikkat: toptan fiyat maliyetin altında','','big');
+  }
+  $('sonuc').innerHTML=h;
+}
+function sayi(v){return parseFloat(String(v).replace(',','.'))||0}
+function setOku(){return [...$('set').children].map(r=>{const [ad,adet,fiyat]=r.querySelectorAll('input');return{ad:ad.value,adet:adet.value,fiyat:fiyat.value}})}
+function malzeme(x={}){
+  const r=document.createElement('div');r.className='ek';
+  [['ad','Prybar'],['adet','Adet'],['fiyat','TL']].forEach(([k,ip])=>{const i=document.createElement('input');i.placeholder=ip;i.setAttribute('aria-label',ip);if(k!=='ad')i.inputMode='decimal';i.value=x[k]||'';r.append(i)});
+  const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Malzemeyi çıkar');b.onclick=()=>{r.remove();hesap()};
+  r.append(b);$('set').append(r);
+}
+$('ekle').onclick=()=>malzeme({adet:'1'});
+let kayit=[];
+try{kayit=JSON.parse(localStorage.getItem('urunler'))||[]}catch(e){}
+function sakla(){try{localStorage.setItem('urunler',JSON.stringify(kayit))}catch(e){$('durum').textContent='Bu tarayıcıda kayıt yapılamadı.'}}
+function listele(){
+  $('liste').textContent='';
+  kayit.forEach((u,i)=>{
+    const li=document.createElement('li'),ad=document.createElement('span'),ac=document.createElement('button'),sil=document.createElement('button');
+    ad.textContent=u.ad;ac.textContent='Aç';sil.textContent='Sil';
+    ac.onclick=()=>{alanlar.forEach(k=>$(k).value=u[k]||'');$('set').textContent='';(u.set||[]).forEach(malzeme);if(!u.toptan&&u.indirim)$('toptan').value=yaz(n('satis')*(1-parseFloat(u.indirim.replace(',','.'))/100));hesap()};
+    sil.onclick=()=>{if(sil.textContent==='Sil'){sil.textContent='Emin misiniz?';return}kayit.splice(i,1);sakla();listele()};
+    li.append(ad,ac,sil);$('liste').append(li);
+  });
+}
+$('kaydet').onclick=()=>{
+  const u={};alanlar.forEach(k=>u[k]=$(k).value);
+  u.ad=u.ad.trim()||'Adsız ürün';u.set=setOku();
+  const i=kayit.findIndex(x=>x.ad===u.ad);
+  i<0?kayit.push(u):kayit[i]=u;
+  sakla();listele();
+};
+document.addEventListener('input',hesap);
+$('al').onclick=()=>{$('yedek').value=JSON.stringify(kayit);$('yedek').select();$('ydurum').textContent=kayit.length+' ürün yedeklendi. Metni kopyalayın.'};
+$('yukle').onclick=()=>{
+  try{
+    const g=JSON.parse($('yedek').value);
+    if(!Array.isArray(g)||!g.every(u=>u&&u.ad))throw 0;
+    g.forEach(u=>{const i=kayit.findIndex(x=>x.ad===u.ad);i<0?kayit.push(u):kayit[i]=u});
+    sakla();listele();$('ydurum').textContent=g.length+' ürün yüklendi.';
+  }catch(e){$('ydurum').textContent='Yedek okunamadı. Metnin tamamını yapıştırın.'}
+};
+listele();hesap();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
